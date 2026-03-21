@@ -1,0 +1,11 @@
+venv\Scripts\activate          
+← bật môi trường ảo
+
+uvicorn main:app --reload      
+← chạy server
+
+Ctrl + C                     
+← dừng server
+
+deactivate                     
+← tắt môi trường ảo
