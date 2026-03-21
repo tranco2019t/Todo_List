@@ -35,19 +35,39 @@ def list_todos(
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    #   ^^^^^^^^^^^^^^^^^^^^^^^
-    #   FastAPI tự động tạo session
-    #   truyền vào hàm này
-    #   đóng session sau khi xong
+    current_user: User = Depends(get_current_user),
 ):
     return todo_service.get_all_todos(
         db=db,
+        owner_id=current_user.id,
         is_done=is_done,
         q=q,
         sort=sort,
         limit=limit,
         offset=offset,
     )
+
+
+# ────────────────────────────────────
+# OVERDUE TODOS
+# ────────────────────────────────────
+@router.get("/overdue", response_model=list[TodoResponse])
+def get_overdue_todos(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return todo_service.get_overdue_todos(db, current_user.id)
+
+
+# ────────────────────────────────────
+# TODAY TODOS
+# ────────────────────────────────────
+@router.get("/today", response_model=list[TodoResponse])
+def get_today_todos(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return todo_service.get_today_todos(db, current_user.id)
 
 
 # ────────────────────────────────────
@@ -65,6 +85,8 @@ def create_todo(
         description=data.description,
         is_done=data.is_done,
         owner_id=current_user.id,  # ← phải có dòng này
+        due_date=data.due_date,
+        tags=data.tags,
     )
 
 # ────────────────────────────────────
@@ -74,8 +96,9 @@ def create_todo(
 def get_todo(
     id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    return todo_service.get_todo_by_id(db, id)
+    return todo_service.get_todo_by_id(db, id, current_user.id)
 
 
 # ────────────────────────────────────
@@ -86,10 +109,12 @@ def update_todo(
     id: int,
     data: TodoCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     return todo_service.update_todo(
         db=db,
         id=id,
+        owner_id=current_user.id,
         data={
             "title": data.title,
             "is_done": data.is_done,
@@ -105,10 +130,12 @@ def partial_update_todo(
     id: int,
     data: TodoUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     return todo_service.partial_update_todo(
         db=db,
         id=id,
+        owner_id=current_user.id,
         data=data.model_dump(exclude_unset=True),
         #         ^^^^^^^^^^^^^^^^^^^^^^^^^^
         #         chỉ lấy field client gửi lên
@@ -123,8 +150,9 @@ def partial_update_todo(
 def complete_todo(
     id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    return todo_service.complete_todo(db, id)
+    return todo_service.complete_todo(db, id, current_user.id)
 
 
 # ────────────────────────────────────
@@ -134,8 +162,9 @@ def complete_todo(
 def delete_todo(
     id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    todo_service.delete_todo(db, id)
+    todo_service.delete_todo(db, id, current_user.id)
 '''
 
 ---

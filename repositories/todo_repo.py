@@ -4,11 +4,13 @@ Thay RAM bằng SQLite database thật
 Dùng SQLAlchemy để đọc/ghi dữ liệu
 """
 from sqlalchemy.orm import Session
+from datetime import datetime
 from models.todo import Todo
 
 
 def get_all(
     db: Session,
+    owner_id: int,
     is_done=None,
     q=None,
     sort="created_at",
@@ -18,7 +20,7 @@ def get_all(
     """Lấy danh sách todo từ database"""
 
     # Tạo query cơ bản
-    query = db.query(Todo)
+    query = db.query(Todo).filter(Todo.owner_id == owner_id)
 
     # Filter theo is_done
     if is_done is not None:
@@ -47,9 +49,9 @@ def get_all(
     return todos, total
 
 
-def get_by_id(db: Session, id: int) -> Todo | None:
-    """Lấy 1 todo theo id"""
-    return db.query(Todo).filter(Todo.id == id).first()
+def get_by_id(db: Session, id: int, owner_id: int) -> Todo | None:
+    """Lấy 1 todo theo id và owner_id"""
+    return db.query(Todo).filter(Todo.id == id, Todo.owner_id == owner_id).first()
 
 
 def create(
@@ -57,7 +59,9 @@ def create(
     title: str,
     description: str | None,
     is_done: bool,
-    owner_id: int, 
+    owner_id: int,
+    due_date: datetime | None = None,
+    tags: list[str] | None = None,
 ) -> Todo:
     """Tạo todo mới"""
     todo = Todo(
@@ -65,6 +69,8 @@ def create(
         description=description,
         is_done=is_done,
         owner_id=owner_id,
+        due_date=due_date,
+        tags=tags or [],
     )
     db.add(todo)      # thêm vào session
     db.commit()       # lưu vào database
@@ -100,3 +106,28 @@ def delete(db: Session, id: int) -> bool:
     db.delete(todo)
     db.commit()
     return True
+
+
+def get_overdue(db: Session, owner_id: int) -> list[Todo]:
+    """Lấy danh sách todo quá hạn của user"""
+    from datetime import datetime
+    now = datetime.utcnow()
+    return db.query(Todo).filter(
+        Todo.owner_id == owner_id,
+        Todo.due_date.isnot(None),
+        Todo.due_date < now,
+        Todo.is_done == False
+    ).all()
+
+
+def get_today(db: Session, owner_id: int) -> list[Todo]:
+    """Lấy danh sách todo cần làm hôm nay của user"""
+    from datetime import datetime, date
+    today = date.today()
+    start_of_day = datetime.combine(today, datetime.min.time())
+    end_of_day = datetime.combine(today, datetime.max.time())
+    return db.query(Todo).filter(
+        Todo.owner_id == owner_id,
+        Todo.due_date.between(start_of_day, end_of_day),
+        Todo.is_done == False
+    ).all()

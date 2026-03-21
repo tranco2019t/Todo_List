@@ -10,6 +10,7 @@ from repositories import todo_repo
 
 def get_all_todos(
     db: Session,
+    owner_id: int,
     is_done=None,
     q=None,
     sort="created_at",
@@ -21,6 +22,7 @@ def get_all_todos(
     # Gọi repository — truyền db xuống
     todos, total = todo_repo.get_all(
         db=db,
+        owner_id=owner_id,
         is_done=is_done,
         q=q,
         sort=sort,
@@ -36,9 +38,9 @@ def get_all_todos(
     }
 
 
-def get_todo_by_id(db: Session, id: int):
+def get_todo_by_id(db: Session, id: int, owner_id: int):
     """Lấy 1 todo — raise 404 nếu không có"""
-    todo = todo_repo.get_by_id(db, id)
+    todo = todo_repo.get_by_id(db, id, owner_id)
 
     if not todo:
         raise HTTPException(
@@ -54,7 +56,9 @@ def create_todo(
     title: str,
     description: str | None,
     is_done: bool,
-    owner_id: int,   
+    owner_id: int,
+    due_date=None,
+    tags=None,
 ):
     """Tạo todo mới"""
     return todo_repo.create(
@@ -62,22 +66,24 @@ def create_todo(
         title=title,
         description=description,
         is_done=is_done,
-        owner_id=owner_id,  # ← thêm dòng này
+        owner_id=owner_id,
+        due_date=due_date,
+        tags=tags,
     )
 
 
-def update_todo(db: Session, id: int, data: dict):
+def update_todo(db: Session, id: int, owner_id: int, data: dict):
     """Cập nhật todo"""
-    get_todo_by_id(db, id)  # raise 404 nếu không có
+    get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
     return todo_repo.update(db, id, data)
 
 
-def partial_update_todo(db: Session, id: int, data: dict):
+def partial_update_todo(db: Session, id: int, owner_id: int, data: dict):
     """
     Cập nhật 1 phần todo (PATCH)
     Chỉ update field được gửi lên
     """
-    get_todo_by_id(db, id)  # raise 404 nếu không có
+    get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
 
     # Lọc bỏ field None
     # exclude_unset → chỉ lấy field client gửi lên
@@ -85,19 +91,29 @@ def partial_update_todo(db: Session, id: int, data: dict):
     return todo_repo.update(db, id, filtered)
 
 
-def delete_todo(db: Session, id: int) -> None:
+def delete_todo(db: Session, id: int, owner_id: int) -> None:
     """Xóa todo"""
-    get_todo_by_id(db, id)  # raise 404 nếu không có
+    get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
     todo_repo.delete(db, id)
 
 
-def complete_todo(db: Session, id: int):
+def complete_todo(db: Session, id: int, owner_id: int):
     """
     Đánh dấu todo hoàn thành
     POST /todos/{id}/complete
     """
-    get_todo_by_id(db, id)  # raise 404 nếu không có
+    get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
     return todo_repo.update(db, id, {"is_done": True})
+
+
+def get_overdue_todos(db: Session, owner_id: int):
+    """Lấy danh sách todo quá hạn"""
+    return todo_repo.get_overdue(db, owner_id)
+
+
+def get_today_todos(db: Session, owner_id: int):
+    """Lấy danh sách todo cần làm hôm nay"""
+    return todo_repo.get_today(db, owner_id)
 '''
 
 ---

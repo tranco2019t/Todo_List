@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, func, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, func, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from core.database import Base
 
@@ -59,6 +59,17 @@ class Todo(Base):
 
     # Relationship — lấy thông tin user từ todo
     owner = relationship("User", backref="todos")
+
+    # Thêm mới — deadline và tags
+    due_date = Column(
+        DateTime,
+        nullable=True  # có thể không có deadline
+    )
+
+    tags = Column(
+        JSON,  # lưu danh sách tag dưới dạng JSON
+        default=list  # mặc định là list rỗng
+    )
 """
 
 ---

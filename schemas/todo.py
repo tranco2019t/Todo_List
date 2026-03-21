@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 
 
@@ -15,6 +15,8 @@ class TodoCreate(BaseModel):
         max_length=500,
     )
     is_done: bool = False
+    due_date: Optional[datetime] = None
+    tags: List[str] = Field(default_factory=list)
 
     @field_validator("title")
     @classmethod
@@ -32,6 +34,8 @@ class TodoUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=3, max_length=100)
     description: Optional[str] = Field(None, max_length=500)
     is_done: Optional[bool] = None
+    due_date: Optional[datetime] = None
+    tags: Optional[List[str]] = None
 
 
 class TodoResponse(BaseModel):
@@ -42,6 +46,8 @@ class TodoResponse(BaseModel):
     is_done: bool
     created_at: datetime
     updated_at: datetime    # thêm mới ở Cấp 4
+    due_date: Optional[datetime] = None
+    tags: List[str] = Field(default_factory=list)
 
     # Cho phép đọc từ ORM object SQLAlchemy
     model_config = {"from_attributes": True}
