@@ -75,7 +75,7 @@ def create_todo(
 def update_todo(db: Session, id: int, owner_id: int, data: dict):
     """Cập nhật todo"""
     get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
-    return todo_repo.update(db, id, data)
+    return todo_repo.update(db, id, owner_id, data)
 
 
 def partial_update_todo(db: Session, id: int, owner_id: int, data: dict):
@@ -88,13 +88,13 @@ def partial_update_todo(db: Session, id: int, owner_id: int, data: dict):
     # Lọc bỏ field None
     # exclude_unset → chỉ lấy field client gửi lên
     filtered = {k: v for k, v in data.items() if v is not None}
-    return todo_repo.update(db, id, filtered)
+    return todo_repo.update(db, id, owner_id, filtered)
 
 
 def delete_todo(db: Session, id: int, owner_id: int) -> None:
     """Xóa todo"""
     get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
-    todo_repo.delete(db, id)
+    todo_repo.delete(db, id, owner_id)
 
 
 def complete_todo(db: Session, id: int, owner_id: int):
@@ -103,7 +103,7 @@ def complete_todo(db: Session, id: int, owner_id: int):
     POST /todos/{id}/complete
     """
     get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
-    return todo_repo.update(db, id, {"is_done": True})
+    return todo_repo.update(db, id, owner_id, {"is_done": True})
 
 
 def get_overdue_todos(db: Session, owner_id: int):

@@ -81,10 +81,11 @@ def create(
 def update(
     db: Session,
     id: int,
+    owner_id: int,
     data: dict
 ) -> Todo | None:
     """Cập nhật todo"""
-    todo = get_by_id(db, id)
+    todo = get_by_id(db, id, owner_id)
     if not todo:
         return None
 
@@ -97,9 +98,9 @@ def update(
     return todo
 
 
-def delete(db: Session, id: int) -> bool:
+def delete(db: Session, id: int, owner_id: int) -> bool:
     """Xóa todo"""
-    todo = get_by_id(db, id)
+    todo = get_by_id(db, id, owner_id)
     if not todo:
         return False
 
