@@ -1,66 +1,44 @@
 """
-Service = tầng xử lý logic nghiệp vụ
-- Gọi repository để lấy/lưu data
-- Xử lý filter, sort, pagination
-- Raise HTTPException nếu có lỗi
-- Router KHÔNG được xử lý logic ở đây
+Service Cấp 4:
+Thêm db: Session vào tất cả hàm
+Truyền db xuống repository
 """
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 from repositories import todo_repo
 
 
 def get_all_todos(
+    db: Session,
     is_done=None,
     q=None,
     sort="created_at",
     limit=10,
     offset=0,
 ) -> dict:
-    """
-    Lấy danh sách todo
-    Có filter, search, sort, pagination
-    """
-    # Gọi repository lấy data
-    items = todo_repo.get_all()
+    """Lấy danh sách todo"""
 
-    # Filter theo is_done
-    if is_done is not None:
-        items = [t for t in items if t["is_done"] == is_done]
-
-    # Search theo title
-    if q:
-        items = [
-            t for t in items
-            if q.lower() in t["title"].lower()
-        ]
-
-    # Sort
-    reverse = sort.startswith("-")
-    items.sort(
-        key=lambda x: x["created_at"],
-        reverse=reverse
+    # Gọi repository — truyền db xuống
+    todos, total = todo_repo.get_all(
+        db=db,
+        is_done=is_done,
+        q=q,
+        sort=sort,
+        limit=limit,
+        offset=offset,
     )
 
-    # Đếm trước khi cắt trang
-    total = len(items)
-
-    # Cắt trang
-    items = items[offset: offset + limit]
-
     return {
-        "items": items,
+        "items": todos,
         "total": total,
         "limit": limit,
         "offset": offset,
     }
 
 
-def get_todo_by_id(id: int) -> dict:
-    """
-    Lấy 1 todo theo id
-    Tự động raise 404 nếu không tìm thấy
-    """
-    todo = todo_repo.get_by_id(id)
+def get_todo_by_id(db: Session, id: int):
+    """Lấy 1 todo — raise 404 nếu không có"""
+    todo = todo_repo.get_by_id(db, id)
 
     if not todo:
         raise HTTPException(
@@ -71,67 +49,70 @@ def get_todo_by_id(id: int) -> dict:
     return todo
 
 
-def create_todo(title: str, is_done: bool) -> dict:
+def create_todo(
+    db: Session,
+    title: str,
+    description: str | None,
+    is_done: bool,
+):
     """Tạo todo mới"""
-    return todo_repo.create(title, is_done)
+    return todo_repo.create(
+        db=db,
+        title=title,
+        description=description,
+        is_done=is_done,
+    )
 
 
-def update_todo(id: int, data: dict) -> dict:
+def update_todo(db: Session, id: int, data: dict):
+    """Cập nhật todo"""
+    get_todo_by_id(db, id)  # raise 404 nếu không có
+    return todo_repo.update(db, id, data)
+
+
+def partial_update_todo(db: Session, id: int, data: dict):
     """
-    Cập nhật todo
-    Kiểm tra tồn tại trước
-    Raise 404 nếu không có
+    Cập nhật 1 phần todo (PATCH)
+    Chỉ update field được gửi lên
     """
-    # get_todo_by_id tự raise 404 nếu không có
-    get_todo_by_id(id)
+    get_todo_by_id(db, id)  # raise 404 nếu không có
 
-    # Gọi repository update
-    return todo_repo.update(id, data)
+    # Lọc bỏ field None
+    # exclude_unset → chỉ lấy field client gửi lên
+    filtered = {k: v for k, v in data.items() if v is not None}
+    return todo_repo.update(db, id, filtered)
 
 
-def delete_todo(id: int) -> None:
+def delete_todo(db: Session, id: int) -> None:
+    """Xóa todo"""
+    get_todo_by_id(db, id)  # raise 404 nếu không có
+    todo_repo.delete(db, id)
+
+
+def complete_todo(db: Session, id: int):
     """
-    Xóa todo
-    Kiểm tra tồn tại trước
-    Raise 404 nếu không có
+    Đánh dấu todo hoàn thành
+    POST /todos/{id}/complete
     """
-    # Tự raise 404 nếu không có
-    get_todo_by_id(id)
-
-    todo_repo.delete(id)
-"""
-```
+    get_todo_by_id(db, id)  # raise 404 nếu không có
+    return todo_repo.update(db, id, {"is_done": True})
+'''
 
 ---
 
-## Giải thích nhanh
+## Giải thích thay đổi chính
 ```
-Service đứng giữa Router và Repository:
+Cấp 3:                      Cấp 4:
+──────────────────           ──────────────────────────
+def create_todo(             def create_todo(
+    title,                       db: Session,  ← thêm
+    is_done                      title,
+):                               description,  ← thêm
+                                 is_done
+                             ):
 
-Router gọi service:          Service gọi repository:
-───────────────────          ──────────────────────
-todo_service                 todo_repo
-  .get_all_todos()    →        .get_all()
-  .get_todo_by_id()   →        .get_by_id()
-  .create_todo()      →        .create()
-  .update_todo()      →        .update()
-  .delete_todo()      →        .delete()
-```
-
----
-
-## Tại sao raise 404 ở Service không phải Repository?
-```
-Repository hỏi:          Service quyết định:
-───────────────          ───────────────────
-"Có todo id=99 không?"   "Không có → raise 404"
-
-todo_repo                todo_service
-  .get_by_id(99)    →      if not todo:
-  → trả None                 raise HTTPException(404)
-
-Tại sao tách vậy?
-→ Repository chỉ biết đọc/ghi data
-→ Không biết HTTP là gì
-→ Service mới biết xử lý lỗi HTTP
-"""
+Tại sao thêm db: Session?
+→ Cấp 3 dùng RAM, không cần db
+→ Cấp 4 dùng database thật
+→ Phải truyền session vào để đọc/ghi DB
+'''

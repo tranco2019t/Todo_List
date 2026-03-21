@@ -4,14 +4,15 @@ from datetime import datetime
 
 
 class TodoCreate(BaseModel):
-    """
-    Dữ liệu client gửi lên khi TẠO todo
-    Không có id vì server tự tạo
-    """
+    """Dữ liệu client gửi lên khi TẠO todo"""
     title: str = Field(
         ...,
         min_length=3,
         max_length=100,
+    )
+    description: Optional[str] = Field(
+        None,
+        max_length=500,
     )
     is_done: bool = False
 
@@ -26,68 +27,70 @@ class TodoCreate(BaseModel):
 class TodoUpdate(BaseModel):
     """
     Dữ liệu client gửi lên khi SỬA todo
-    Tất cả field đều Optional vì
-    client có thể chỉ sửa 1 field
+    Tất cả Optional vì PATCH chỉ sửa 1 phần
     """
     title: Optional[str] = Field(None, min_length=3, max_length=100)
+    description: Optional[str] = Field(None, max_length=500)
     is_done: Optional[bool] = None
 
 
 class TodoResponse(BaseModel):
-    """
-    Dữ liệu server trả về cho client
-    Có id và created_at vì server đã tạo xong
-    """
+    """Dữ liệu server trả về cho client"""
     id: int
     title: str
+    description: Optional[str] = None
     is_done: bool
     created_at: datetime
+    updated_at: datetime    # thêm mới ở Cấp 4
 
-    # Cho phép đọc từ ORM object
-    # Cấp 3 chưa cần nhưng để sẵn cho Cấp 4
+    # Cho phép đọc từ ORM object SQLAlchemy
     model_config = {"from_attributes": True}
 
 
 class PaginatedResponse(BaseModel):
-    """
-    Response chuẩn cho danh sách có phân trang
-    { "items":[...], "total":10, "limit":10, "offset":0 }
-    """
+    """Response chuẩn cho danh sách"""
     items: list[TodoResponse]
     total: int
     limit: int
     offset: int
+'''
 
-"""
+---
+
+## Giải thích thay đổi so với Cấp 3
+```
+Cấp 3:                      Cấp 4:
+──────────────────           ──────────────────────────
+
+TodoCreate:                  TodoCreate:
+  title                        title
+  is_done                      description  ← thêm mới
+                               is_done
+
+TodoResponse:                TodoResponse:
+  id                           id
+  title                        title
+  is_done                      description  ← thêm mới
+  created_at                   is_done
+                               created_at
+                               updated_at   ← thêm mới
+
+model_config:                model_config:
+  from_attributes: True        from_attributes: True
+  (chưa cần ở Cấp 3)          (QUAN TRỌNG ở Cấp 4!)
 ```
 
 ---
 
-## Giải thích nhanh
+## Tại sao cần `from_attributes: True`?
 ```
-schemas/todo.py chứa 4 class:
+Cấp 3 — repository trả về dict:
+  {"id": 1, "title": "Học", ...}
+  → Pydantic đọc dict bình thường ✓
 
-TodoCreate      → client gửi lên khi TẠO
-                  có validation title
-                  KHÔNG có id
-
-TodoUpdate      → client gửi lên khi SỬA
-                  tất cả Optional
-                  chỉ gửi field muốn sửa
-
-TodoResponse    → server trả về
-                  CÓ id và created_at
-
-PaginatedResponse → trả về danh sách
-                    có total/limit/offset
-```
-
----
-
-## Lưu ý quan trọng
-
-File này **copy từ Cấp 2** sang, không thay đổi gì nhiều. Chỉ thêm:
-```
-+ class TodoUpdate  (mới)
-+ model_config      (mới, dùng cho Cấp 4)
-"""
+Cấp 4 — repository trả về ORM object:
+  <Todo id=1 title="Học" ...>
+  → Pydantic không đọc được object! ✗
+  → Cần from_attributes=True
+  → Pydantic đọc attribute của object ✓
+'''

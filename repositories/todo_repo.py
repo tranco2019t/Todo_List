@@ -1,118 +1,100 @@
 """
-Repository = tầng duy nhất được phép đọc/ghi dữ liệu
-Tầng khác KHÔNG được đụng vào _todos trực tiếp
-
-Hiện tại lưu RAM
-Cấp 4 sẽ thay bằng database thật
+Repository Cấp 4:
+Thay RAM bằng SQLite database thật
+Dùng SQLAlchemy để đọc/ghi dữ liệu
 """
-from datetime import datetime
+from sqlalchemy.orm import Session
+from models.todo import Todo
 
 
-# Dấu _ ở đầu = "private"
-# Chỉ dùng trong file này
-# Tầng khác không được import trực tiếp
-_todos: dict[int, dict] = {}
-_counter: int = 0
+def get_all(
+    db: Session,
+    is_done=None,
+    q=None,
+    sort="created_at",
+    limit=10,
+    offset=0
+) -> tuple:
+    """Lấy danh sách todo từ database"""
+
+    # Tạo query cơ bản
+    query = db.query(Todo)
+
+    # Filter theo is_done
+    if is_done is not None:
+        query = query.filter(Todo.is_done == is_done)
+
+    # Search theo title
+    if q:
+        query = query.filter(
+            Todo.title.ilike(f"%{q}%")
+            # ilike = tìm không phân biệt hoa/thường
+            # %q% = chứa chữ q ở bất kỳ vị trí
+        )
+
+    # Đếm tổng TRƯỚC khi cắt trang
+    total = query.count()
+
+    # Sort
+    if sort.startswith("-"):
+        query = query.order_by(Todo.created_at.desc())
+    else:
+        query = query.order_by(Todo.created_at.asc())
+
+    # Pagination
+    todos = query.offset(offset).limit(limit).all()
+
+    return todos, total
 
 
-def get_all() -> list[dict]:
-    """
-    Lấy tất cả todo
-    Trả về list các dict
-    """
-    return list(_todos.values())
+def get_by_id(db: Session, id: int) -> Todo | None:
+    """Lấy 1 todo theo id"""
+    return db.query(Todo).filter(Todo.id == id).first()
 
 
-def get_by_id(id: int) -> dict | None:
-    """
-    Lấy 1 todo theo id
-    Trả về None nếu không tìm thấy
-    KHÔNG raise lỗi ở đây
-    → Để tầng service quyết định xử lý
-    """
-    return _todos.get(id)
-
-
-def create(title: str, is_done: bool) -> dict:
-    """
-    Tạo todo mới
-    Tự động tạo id tăng dần
-    Tự động lưu created_at
-    """
-    global _counter
-    _counter += 1
-
-    todo = {
-        "id": _counter,
-        "title": title,
-        "is_done": is_done,
-        "created_at": datetime.now(),
-    }
-
-    _todos[_counter] = todo
+def create(
+    db: Session,
+    title: str,
+    description: str | None,
+    is_done: bool
+) -> Todo:
+    """Tạo todo mới"""
+    todo = Todo(
+        title=title,
+        description=description,
+        is_done=is_done,
+    )
+    db.add(todo)      # thêm vào session
+    db.commit()       # lưu vào database
+    db.refresh(todo)  # lấy lại data mới nhất (có id, created_at)
     return todo
 
 
-def update(id: int, data: dict) -> dict | None:
-    """
-    Cập nhật todo theo id
-    data = dict chứa field cần update
-    Chỉ update field được gửi lên
-    Field không gửi → giữ nguyên
-    Trả về None nếu không tìm thấy
-    """
-    if id not in _todos:
+def update(
+    db: Session,
+    id: int,
+    data: dict
+) -> Todo | None:
+    """Cập nhật todo"""
+    todo = get_by_id(db, id)
+    if not todo:
         return None
 
     for key, value in data.items():
-        _todos[id][key] = value
+        if value is not None:
+            setattr(todo, key, value)
 
-    return _todos[id]
+    db.commit()
+    db.refresh(todo)
+    return todo
 
 
-def delete(id: int) -> bool:
-    """
-    Xóa todo theo id
-    True  = xóa thành công
-    False = không tìm thấy
-    """
-    if id not in _todos:
+def delete(db: Session, id: int) -> bool:
+    """Xóa todo"""
+    todo = get_by_id(db, id)
+    if not todo:
         return False
 
-    del _todos[id]
+    db.delete(todo)
+    db.commit()
     return True
-"""
-```
-
----
-
-## Giải thích nhanh
-```
-_todos và _counter có dấu _ ở đầu:
-─────────────────────────────────
-_todos   → "private", chỉ dùng trong file này
-_counter → tầng khác không được import trực tiếp
-
-5 hàm trong repository:
-─────────────────────────────────
-get_all()        → lấy tất cả
-get_by_id(id)    → lấy 1 cái, None nếu không có
-create(...)      → tạo mới
-update(id, data) → cập nhật
-delete(id)       → xóa, True/False
-```
-
----
-
-## So sánh với Cấp 2
-```
-Cấp 2 — logic nằm trong router:     Cấp 3 — tách ra repository:
-────────────────────────────         ────────────────────────────
-@app.post("/todos")                  def create(title, is_done):
-def create_todo(data):                   _counter += 1
-    global counter                       todo = {...}
-    counter += 1                         _todos[_counter] = todo
-    todo = {...}                         return todo
-    todos[counter] = todo
-    return todo
-"""

@@ -1,13 +1,13 @@
 """
-Router = tầng nhận request và trả response
-- Nhận dữ liệu từ client
-- Gọi service xử lý
-- Trả kết quả về client
-- KHÔNG có logic xử lý ở đây
+Router Cấp 4:
+Thêm db: Session = Depends(get_db)
+Truyền db xuống service
 """
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
 from typing import Optional
+from sqlalchemy.orm import Session
 
+from core.database import get_db
 from schemas.todo import (
     TodoCreate,
     TodoUpdate,
@@ -17,9 +17,6 @@ from schemas.todo import (
 from services import todo_service
 
 
-# APIRouter thay cho @app trực tiếp
-# prefix="/todos" → tất cả route bắt đầu bằng /todos
-# tags=["todos"]  → nhóm lại trong Swagger UI
 router = APIRouter(
     prefix="/todos",
     tags=["todos"],
@@ -36,9 +33,14 @@ def list_todos(
     sort: str = Query(default="created_at"),
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    #   ^^^^^^^^^^^^^^^^^^^^^^^
+    #   FastAPI tự động tạo session
+    #   truyền vào hàm này
+    #   đóng session sau khi xong
 ):
-    # Chỉ gọi service, không có logic
     return todo_service.get_all_todos(
+        db=db,
         is_done=is_done,
         q=q,
         sort=sort,
@@ -51,9 +53,14 @@ def list_todos(
 # CREATE
 # ────────────────────────────────────
 @router.post("", response_model=TodoResponse, status_code=201)
-def create_todo(data: TodoCreate):
+def create_todo(
+    data: TodoCreate,
+    db: Session = Depends(get_db),
+):
     return todo_service.create_todo(
+        db=db,
         title=data.title,
+        description=data.description if hasattr(data, 'description') else None,
         is_done=data.is_done,
     )
 
@@ -62,16 +69,24 @@ def create_todo(data: TodoCreate):
 # READ ONE
 # ────────────────────────────────────
 @router.get("/{id}", response_model=TodoResponse)
-def get_todo(id: int):
-    return todo_service.get_todo_by_id(id)
+def get_todo(
+    id: int,
+    db: Session = Depends(get_db),
+):
+    return todo_service.get_todo_by_id(db, id)
 
 
 # ────────────────────────────────────
-# UPDATE
+# UPDATE TOÀN BỘ (PUT)
 # ────────────────────────────────────
 @router.put("/{id}", response_model=TodoResponse)
-def update_todo(id: int, data: TodoCreate):
+def update_todo(
+    id: int,
+    data: TodoCreate,
+    db: Session = Depends(get_db),
+):
     return todo_service.update_todo(
+        db=db,
         id=id,
         data={
             "title": data.title,
@@ -81,44 +96,75 @@ def update_todo(id: int, data: TodoCreate):
 
 
 # ────────────────────────────────────
+# UPDATE MỘT PHẦN (PATCH)
+# ────────────────────────────────────
+@router.patch("/{id}", response_model=TodoResponse)
+def partial_update_todo(
+    id: int,
+    data: TodoUpdate,
+    db: Session = Depends(get_db),
+):
+    return todo_service.partial_update_todo(
+        db=db,
+        id=id,
+        data=data.model_dump(exclude_unset=True),
+        #         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+        #         chỉ lấy field client gửi lên
+        #         field không gửi → bỏ qua
+    )
+
+
+# ────────────────────────────────────
+# COMPLETE (đánh dấu hoàn thành)
+# ────────────────────────────────────
+@router.post("/{id}/complete", response_model=TodoResponse)
+def complete_todo(
+    id: int,
+    db: Session = Depends(get_db),
+):
+    return todo_service.complete_todo(db, id)
+
+
+# ────────────────────────────────────
 # DELETE
 # ────────────────────────────────────
 @router.delete("/{id}", status_code=204)
-def delete_todo(id: int):
-    todo_service.delete_todo(id)
-"""
+def delete_todo(
+    id: int,
+    db: Session = Depends(get_db),
+):
+    todo_service.delete_todo(db, id)
+'''
+
+---
+
+## Giải thích `Depends(get_db)`
+```
+db: Session = Depends(get_db)
+               ^^^^^^^
+               Dependency Injection
+
+Nghĩa là:
+→ FastAPI tự động gọi get_db()
+→ Tạo session database
+→ Truyền vào tham số db
+→ Sau khi hàm xong → tự đóng session
+
+Bạn không cần tự tạo session
+FastAPI lo hết!
 ```
 
 ---
 
-## Giải thích nhanh
-
-### `APIRouter` vs `app` trực tiếp
+## Giải thích `model_dump(exclude_unset=True)`
 ```
-Cấp 2 dùng app:          Cấp 3 dùng APIRouter:
-────────────────          ─────────────────────
-@app.get("/todos")        router = APIRouter(prefix="/todos")
-@app.post("/todos")       @router.get("")
-@app.get("/todos/{id}")   @router.post("")
-                          @router.get("/{id}")
+Client gửi PATCH:
+{"is_done": true}   ← chỉ gửi is_done
 
-Sau đó main.py:
-app.include_router(router, prefix="/api/v1")
+model_dump():
+{"title": None, "is_done": True}  ← có cả title=None
 
-Kết quả URL:
-/api/v1 + /todos + ""     = /api/v1/todos
-/api/v1 + /todos + /{id}  = /api/v1/todos/1
-```
-
-### Router chỉ gọi service
-```
-Cấp 2 — logic trong router:    Cấp 3 — router gọi service:
-────────────────────────        ────────────────────────────
-@app.post("/todos")             @router.post("")
-def create_todo(data):          def create_todo(data):
-    global counter                  return todo_service
-    counter += 1                        .create_todo(
-    todo = {...}                            title=data.title,
-    todos[counter] = todo                   is_done=data.is_done,
-    return todo                         )
-"""
+model_dump(exclude_unset=True):
+{"is_done": True}   ← chỉ lấy field được gửi
+                       title không gửi → bỏ qua
+'''
