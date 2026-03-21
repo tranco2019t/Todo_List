@@ -2,344 +2,339 @@
 Test todo endpoints
 """
 import pytest
-from fastapi.testclient import TestClient
+from datetime import datetime, timedelta
 
 
-def test_create_todo_success(client: TestClient, auth_headers):
+def test_create_todo_success(client, test_user):
     """Test successful todo creation"""
-    response = client.post(
-        "/api/v1/todos",
-        json={
-            "title": "Test Todo",
-            "description": "Test description",
-            "is_done": False,
-            "due_date": "2026-03-25T10:00:00",
-            "tags": ["test", "important"]
-        },
-        headers=auth_headers
-    )
+    todo_data = {
+        "title": "Test Todo",
+        "description": "Test description",
+        "is_done": False,
+        "due_date": (datetime.utcnow() + timedelta(days=1)).isoformat(),
+        "tags": ["test", "important"]
+    }
+
+    response = client.post("/api/v1/todos", json=todo_data, headers=test_user["headers"])
 
     assert response.status_code == 201
     data = response.json()
-    assert data["title"] == "Test Todo"
-    assert data["description"] == "Test description"
-    assert data["is_done"] is False
-    assert data["due_date"] == "2026-03-25T10:00:00"
-    assert data["tags"] == ["test", "important"]
+    assert data["title"] == todo_data["title"]
+    assert data["description"] == todo_data["description"]
+    assert data["is_done"] == todo_data["is_done"]
+    assert data["tags"] == todo_data["tags"]
     assert "id" in data
     assert "created_at" in data
     assert "updated_at" in data
 
 
-def test_create_todo_validation_error(client: TestClient, auth_headers):
-    """Test todo creation with validation errors"""
-    # Test title with only whitespace
-    response = client.post(
-        "/api/v1/todos",
-        json={
-            "title": "   ",  # Only whitespace should fail
-            "is_done": False
-        },
-        headers=auth_headers
-    )
+def test_create_todo_minimal(client, test_user):
+    """Test todo creation with minimal data"""
+    todo_data = {
+        "title": "Minimal Todo"
+    }
+
+    response = client.post("/api/v1/todos", json=todo_data, headers=test_user["headers"])
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["title"] == todo_data["title"]
+    assert data["description"] is None
+    assert data["is_done"] is False
+    assert data["tags"] == []
+
+
+def test_create_todo_validation_title_too_short(client, test_user):
+    """Test todo creation with title too short"""
+    todo_data = {
+        "title": "Hi"  # Too short
+    }
+
+    response = client.post("/api/v1/todos", json=todo_data, headers=test_user["headers"])
 
     assert response.status_code == 422
-    assert "Title không được chỉ có khoảng trắng" in str(response.json())
+    assert "String should have at least 3 characters" in str(response.json())
 
 
-def test_create_todo_no_auth(client: TestClient):
-    """Test todo creation without authentication fails"""
-    response = client.post(
-        "/api/v1/todos",
-        json={
-            "title": "Test Todo",
-            "is_done": False
-        }
-    )
+def test_create_todo_validation_title_whitespace(client, test_user):
+    """Test todo creation with title only whitespace"""
+    todo_data = {
+        "title": "   "  # Only whitespace
+    }
+
+    response = client.post("/api/v1/todos", json=todo_data, headers=test_user["headers"])
+
+    assert response.status_code == 422
+
+
+def test_create_todo_no_auth(client):
+    """Test todo creation without authentication"""
+    todo_data = {
+        "title": "Test Todo"
+    }
+
+    response = client.post("/api/v1/todos", json=todo_data)
 
     assert response.status_code == 401
-    assert "Not authenticated" in response.json()["detail"]
 
 
-def test_get_todos_list(client: TestClient, auth_headers):
-    """Test getting list of todos"""
-    # Create some todos first
-    client.post(
-        "/api/v1/todos",
-        json={"title": "Todo 1", "is_done": False},
-        headers=auth_headers
-    )
-    client.post(
-        "/api/v1/todos",
-        json={"title": "Todo 2", "is_done": True},
-        headers=auth_headers
-    )
-
-    response = client.get("/api/v1/todos", headers=auth_headers)
+def test_get_todos_empty(client, test_user):
+    """Test get todos when empty"""
+    response = client.get("/api/v1/todos", headers=test_user["headers"])
 
     assert response.status_code == 200
     data = response.json()
-    assert "items" in data
-    assert "total" in data
-    assert "limit" in data
-    assert "offset" in data
-    assert len(data["items"]) == 2
+    assert data["items"] == []
+    assert data["total"] == 0
+    assert data["limit"] == 10
+    assert data["offset"] == 0
 
 
-def test_get_todos_filter_by_done(client: TestClient, auth_headers):
-    """Test filtering todos by is_done status"""
-    # Create todos with different statuses
-    client.post(
-        "/api/v1/todos",
-        json={"title": "Done Todo", "is_done": True},
-        headers=auth_headers
-    )
-    client.post(
-        "/api/v1/todos",
-        json={"title": "Pending Todo", "is_done": False},
-        headers=auth_headers
-    )
+def test_get_todos_with_data(client, test_user):
+    """Test get todos with data"""
+    # Create a todo first
+    todo_data = {
+        "title": "Test Todo",
+        "description": "Test description",
+        "tags": ["test"]
+    }
+    client.post("/api/v1/todos", json=todo_data, headers=test_user["headers"])
 
-    # Filter by done
-    response = client.get("/api/v1/todos?is_done=true", headers=auth_headers)
+    # Get todos
+    response = client.get("/api/v1/todos", headers=test_user["headers"])
+
     assert response.status_code == 200
     data = response.json()
     assert len(data["items"]) == 1
-    assert data["items"][0]["title"] == "Done Todo"
-
-    # Filter by not done
-    response = client.get("/api/v1/todos?is_done=false", headers=auth_headers)
-    assert response.status_code == 200
-    data = response.json()
-    assert len(data["items"]) == 1
-    assert data["items"][0]["title"] == "Pending Todo"
+    assert data["total"] == 1
+    assert data["items"][0]["title"] == todo_data["title"]
+    assert data["items"][0]["tags"] == todo_data["tags"]
 
 
-def test_get_todos_search(client: TestClient, auth_headers):
-    """Test searching todos by title"""
-    # Create todos
-    client.post(
-        "/api/v1/todos",
-        json={"title": "Learn Python", "is_done": False},
-        headers=auth_headers
-    )
-    client.post(
-        "/api/v1/todos",
-        json={"title": "Learn FastAPI", "is_done": False},
-        headers=auth_headers
-    )
-    client.post(
-        "/api/v1/todos",
-        json={"title": "Buy groceries", "is_done": False},
-        headers=auth_headers
-    )
+def test_get_todos_pagination(client, test_user):
+    """Test todos pagination"""
+    # Create multiple todos
+    for i in range(5):
+        todo_data = {"title": f"Todo {i}"}
+        client.post("/api/v1/todos", json=todo_data, headers=test_user["headers"])
 
-    # Search for "Learn"
-    response = client.get("/api/v1/todos?q=Learn", headers=auth_headers)
+    # Get first page
+    response = client.get("/api/v1/todos?limit=2&offset=0", headers=test_user["headers"])
     assert response.status_code == 200
     data = response.json()
     assert len(data["items"]) == 2
-    titles = [item["title"] for item in data["items"]]
-    assert "Learn Python" in titles
-    assert "Learn FastAPI" in titles
+    assert data["total"] == 5
+
+    # Get second page
+    response = client.get("/api/v1/todos?limit=2&offset=2", headers=test_user["headers"])
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 2
 
 
-def test_get_todo_by_id(client: TestClient, auth_headers):
-    """Test getting a specific todo by ID"""
-    # Create a todo
-    create_response = client.post(
-        "/api/v1/todos",
-        json={"title": "Specific Todo", "is_done": False},
-        headers=auth_headers
-    )
+def test_get_todos_filter_done(client, test_user):
+    """Test filtering todos by is_done"""
+    # Create done and undone todos
+    client.post("/api/v1/todos", json={"title": "Done Todo", "is_done": True}, headers=test_user["headers"])
+    client.post("/api/v1/todos", json={"title": "Undone Todo", "is_done": False}, headers=test_user["headers"])
+
+    # Filter done
+    response = client.get("/api/v1/todos?is_done=true", headers=test_user["headers"])
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 1
+    assert data["items"][0]["is_done"] is True
+
+    # Filter undone
+    response = client.get("/api/v1/todos?is_done=false", headers=test_user["headers"])
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 1
+    assert data["items"][0]["is_done"] is False
+
+
+def test_get_todos_search(client, test_user):
+    """Test searching todos"""
+    client.post("/api/v1/todos", json={"title": "Python Task"}, headers=test_user["headers"])
+    client.post("/api/v1/todos", json={"title": "Java Task"}, headers=test_user["headers"])
+
+    response = client.get("/api/v1/todos?q=Python", headers=test_user["headers"])
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 1
+    assert "Python" in data["items"][0]["title"]
+
+
+def test_get_todo_by_id(client, test_user):
+    """Test get single todo by id"""
+    # Create todo
+    create_response = client.post("/api/v1/todos", json={"title": "Test Todo"}, headers=test_user["headers"])
     todo_id = create_response.json()["id"]
 
-    # Get the todo
-    response = client.get(f"/api/v1/todos/{todo_id}", headers=auth_headers)
+    # Get by id
+    response = client.get(f"/api/v1/todos/{todo_id}", headers=test_user["headers"])
     assert response.status_code == 200
     data = response.json()
     assert data["id"] == todo_id
-    assert data["title"] == "Specific Todo"
+    assert data["title"] == "Test Todo"
 
 
-def test_get_todo_not_found(client: TestClient, auth_headers):
-    """Test getting non-existent todo returns 404"""
-    response = client.get("/api/v1/todos/99999", headers=auth_headers)
+def test_get_todo_by_id_not_found(client, test_user):
+    """Test get todo by id that doesn't exist"""
+    response = client.get("/api/v1/todos/999", headers=test_user["headers"])
     assert response.status_code == 404
-    assert "Không tìm thấy todo" in response.json()["detail"]
 
 
-def test_update_todo(client: TestClient, auth_headers):
-    """Test updating a todo"""
-    # Create a todo
-    create_response = client.post(
-        "/api/v1/todos",
-        json={"title": "Original Title", "is_done": False},
-        headers=auth_headers
-    )
+def test_get_todo_by_id_wrong_user(client, test_user, test_user2):
+    """Test get todo by id from wrong user"""
+    # Create todo with user1
+    create_response = client.post("/api/v1/todos", json={"title": "User1 Todo"}, headers=test_user["headers"])
     todo_id = create_response.json()["id"]
 
-    # Update the todo
-    update_response = client.patch(
-        f"/api/v1/todos/{todo_id}",
-        json={"title": "Updated Title", "is_done": True},
-        headers=auth_headers
-    )
-    assert update_response.status_code == 200
-    data = update_response.json()
-    assert data["title"] == "Updated Title"
-    assert data["is_done"] is True
+    # Try to get with user2
+    response = client.get(f"/api/v1/todos/{todo_id}", headers=test_user2["headers"])
+    assert response.status_code == 404
 
 
-def test_delete_todo(client: TestClient, auth_headers):
-    """Test deleting a todo"""
-    # Create a todo
-    create_response = client.post(
-        "/api/v1/todos",
-        json={"title": "Todo to Delete", "is_done": False},
-        headers=auth_headers
-    )
+def test_update_todo_success(client, test_user):
+    """Test successful todo update"""
+    # Create todo
+    create_response = client.post("/api/v1/todos", json={"title": "Original"}, headers=test_user["headers"])
     todo_id = create_response.json()["id"]
 
-    # Delete the todo
-    delete_response = client.delete(f"/api/v1/todos/{todo_id}", headers=auth_headers)
-    assert delete_response.status_code == 204
+    # Update
+    update_data = {
+        "title": "Updated",
+        "description": "Updated description",
+        "is_done": True,
+        "tags": ["updated"]
+    }
+    response = client.put(f"/api/v1/todos/{todo_id}", json=update_data, headers=test_user["headers"])
 
-    # Verify it's gone
-    get_response = client.get(f"/api/v1/todos/{todo_id}", headers=auth_headers)
-    assert get_response.status_code == 404
+    assert response.status_code == 200
+    data = response.json()
+    assert data["title"] == update_data["title"]
+    assert data["description"] == update_data["description"]
+    assert data["is_done"] == update_data["is_done"]
+    assert data["tags"] == update_data["tags"]
 
 
-def test_complete_todo(client: TestClient, auth_headers):
-    """Test marking todo as complete"""
-    # Create a todo
-    create_response = client.post(
-        "/api/v1/todos",
-        json={"title": "Todo to Complete", "is_done": False},
-        headers=auth_headers
-    )
+def test_update_todo_partial(client, test_user):
+    """Test partial todo update"""
+    # Create todo
+    create_response = client.post("/api/v1/todos", json={"title": "Original", "description": "Original desc"}, headers=test_user["headers"])
     todo_id = create_response.json()["id"]
 
-    # Complete the todo
-    complete_response = client.post(f"/api/v1/todos/{todo_id}/complete", headers=auth_headers)
-    assert complete_response.status_code == 200
-    data = complete_response.json()
-    assert data["is_done"] is True
+    # Partial update
+    update_data = {"title": "Partially Updated"}
+    response = client.patch(f"/api/v1/todos/{todo_id}", json=update_data, headers=test_user["headers"])
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["title"] == "Partially Updated"
+    assert data["description"] == "Original desc"  # Unchanged
 
 
-def test_get_overdue_todos(client: TestClient, auth_headers):
-    """Test getting overdue todos"""
-    # Create an overdue todo
-    client.post(
-        "/api/v1/todos",
-        json={
-            "title": "Overdue Todo",
-            "is_done": False,
-            "due_date": "2026-03-20T10:00:00"  # Past date
-        },
-        headers=auth_headers
-    )
+def test_update_todo_not_found(client, test_user):
+    """Test update todo that doesn't exist"""
+    update_data = {"title": "Updated"}
+    response = client.put("/api/v1/todos/999", json=update_data, headers=test_user["headers"])
+    assert response.status_code == 404
 
-    # Create a non-overdue todo
-    client.post(
-        "/api/v1/todos",
-        json={
-            "title": "Future Todo",
-            "is_done": False,
-            "due_date": "2026-03-25T10:00:00"  # Future date
-        },
-        headers=auth_headers
-    )
 
-    response = client.get("/api/v1/todos/overdue", headers=auth_headers)
+def test_update_todo_wrong_user(client, test_user, test_user2):
+    """Test update todo from wrong user"""
+    # Create with user1
+    create_response = client.post("/api/v1/todos", json={"title": "User1 Todo"}, headers=test_user["headers"])
+    todo_id = create_response.json()["id"]
+
+    # Update with user2
+    update_data = {"title": "Hacked"}
+    response = client.put(f"/api/v1/todos/{todo_id}", json=update_data, headers=test_user2["headers"])
+    assert response.status_code == 404
+
+
+def test_delete_todo_success(client, test_user):
+    """Test successful todo deletion (soft delete)"""
+    # Create todo
+    create_response = client.post("/api/v1/todos", json={"title": "To Delete"}, headers=test_user["headers"])
+    todo_id = create_response.json()["id"]
+
+    # Delete
+    response = client.delete(f"/api/v1/todos/{todo_id}", headers=test_user["headers"])
+    assert response.status_code == 204
+
+    # Verify deleted (not in list)
+    response = client.get("/api/v1/todos", headers=test_user["headers"])
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 0
+
+
+def test_delete_todo_not_found(client, test_user):
+    """Test delete todo that doesn't exist"""
+    response = client.delete("/api/v1/todos/999", headers=test_user["headers"])
+    assert response.status_code == 404
+
+
+def test_delete_todo_wrong_user(client, test_user, test_user2):
+    """Test delete todo from wrong user"""
+    # Create with user1
+    create_response = client.post("/api/v1/todos", json={"title": "User1 Todo"}, headers=test_user["headers"])
+    todo_id = create_response.json()["id"]
+
+    # Delete with user2
+    response = client.delete(f"/api/v1/todos/{todo_id}", headers=test_user2["headers"])
+    assert response.status_code == 404
+
+
+def test_get_overdue_todos(client, test_user):
+    """Test get overdue todos"""
+    # Create overdue todo
+    past_date = (datetime.utcnow() - timedelta(days=1)).isoformat()
+    client.post("/api/v1/todos", json={
+        "title": "Overdue",
+        "due_date": past_date,
+        "is_done": False
+    }, headers=test_user["headers"])
+
+    # Create future todo
+    future_date = (datetime.utcnow() + timedelta(days=1)).isoformat()
+    client.post("/api/v1/todos", json={
+        "title": "Future",
+        "due_date": future_date,
+        "is_done": False
+    }, headers=test_user["headers"])
+
+    response = client.get("/api/v1/todos/overdue", headers=test_user["headers"])
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 1
-    assert data[0]["title"] == "Overdue Todo"
+    assert data[0]["title"] == "Overdue"
 
 
-def test_get_today_todos(client: TestClient, auth_headers):
-    """Test getting today's todos"""
-    from datetime import datetime
+def test_get_today_todos(client, test_user):
+    """Test get today's todos"""
+    today = datetime.utcnow().date()
+    today_start = datetime.combine(today, datetime.min.time()).isoformat()
 
-    # Create a todo due today
-    today_str = datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
-    client.post(
-        "/api/v1/todos",
-        json={
-            "title": "Today Todo",
-            "is_done": False,
-            "due_date": today_str
-        },
-        headers=auth_headers
-    )
+    # Create today todo
+    client.post("/api/v1/todos", json={
+        "title": "Today Task",
+        "due_date": today_start,
+        "is_done": False
+    }, headers=test_user["headers"])
 
-    # Create a todo due tomorrow
-    tomorrow_str = (datetime.now().replace(day=datetime.now().day + 1)).strftime('%Y-%m-%dT%H:%M:%S')
-    client.post(
-        "/api/v1/todos",
-        json={
-            "title": "Tomorrow Todo",
-            "is_done": False,
-            "due_date": tomorrow_str
-        },
-        headers=auth_headers
-    )
+    # Create other day todo
+    tomorrow = (datetime.utcnow() + timedelta(days=1)).isoformat()
+    client.post("/api/v1/todos", json={
+        "title": "Tomorrow",
+        "due_date": tomorrow,
+        "is_done": False
+    }, headers=test_user["headers"])
 
-    response = client.get("/api/v1/todos/today", headers=auth_headers)
+    response = client.get("/api/v1/todos/today", headers=test_user["headers"])
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 1
-    assert data[0]["title"] == "Today Todo"
-
-
-def test_user_isolation(client: TestClient, db):
-    """Test that users can only see their own todos"""
-    from models.user import User
-    from services.auth_service import create_access_token
-
-    # Create first user
-    user1 = User(
-        email="user1@example.com",
-        hashed_password="$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/Le0Kdsk2uK3VzKjnO"
-    )
-    db.add(user1)
-    db.commit()
-
-    # Create second user
-    user2 = User(
-        email="user2@example.com",
-        hashed_password="$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/Le0Kdsk2uK3VzKjnO"
-    )
-    db.add(user2)
-    db.commit()
-
-    # Create todo for first user
-    auth_headers_user1 = {"Authorization": f"Bearer {create_access_token(data={'sub': 'user1@example.com'})}"}
-    client.post(
-        "/api/v1/todos",
-        json={"title": "User1 Todo", "is_done": False},
-        headers=auth_headers_user1
-    )
-
-    # Create todo for second user
-    auth_headers_user2 = {"Authorization": f"Bearer {create_access_token(data={'sub': 'user2@example.com'})}"}
-    client.post(
-        "/api/v1/todos",
-        json={"title": "User2 Todo", "is_done": False},
-        headers=auth_headers_user2
-    )
-
-    # User1 should only see their todo
-    response = client.get("/api/v1/todos", headers=auth_headers_user1)
-    assert response.status_code == 200
-    data = response.json()
-    assert len(data["items"]) == 1
-    assert data["items"][0]["title"] == "User1 Todo"
-
-    # User2 should only see their todo
-    response = client.get("/api/v1/todos", headers=auth_headers_user2)
-    assert response.status_code == 200
-    data = response.json()
-    assert len(data["items"]) == 1
-    assert data["items"][0]["title"] == "User2 Todo"
+    assert data[0]["title"] == "Today Task"

@@ -20,7 +20,10 @@ def get_all(
     """Lấy danh sách todo từ database"""
 
     # Tạo query cơ bản
-    query = db.query(Todo).filter(Todo.owner_id == owner_id)
+    query = db.query(Todo).filter(
+        Todo.owner_id == owner_id,
+        Todo.deleted_at.is_(None)  # Chỉ lấy chưa xóa
+    )
 
     # Filter theo is_done
     if is_done is not None:
@@ -51,7 +54,11 @@ def get_all(
 
 def get_by_id(db: Session, id: int, owner_id: int) -> Todo | None:
     """Lấy 1 todo theo id và owner_id"""
-    return db.query(Todo).filter(Todo.id == id, Todo.owner_id == owner_id).first()
+    return db.query(Todo).filter(
+        Todo.id == id,
+        Todo.owner_id == owner_id,
+        Todo.deleted_at.is_(None)
+    ).first()
 
 
 def create(
@@ -99,12 +106,17 @@ def update(
 
 
 def delete(db: Session, id: int, owner_id: int) -> bool:
-    """Xóa todo"""
-    todo = get_by_id(db, id, owner_id)
+    """Soft delete todo"""
+    todo = db.query(Todo).filter(
+        Todo.id == id,
+        Todo.owner_id == owner_id,
+        Todo.deleted_at.is_(None)
+    ).first()
     if not todo:
         return False
 
-    db.delete(todo)
+    from datetime import datetime
+    todo.deleted_at = datetime.utcnow()
     db.commit()
     return True
 
@@ -117,7 +129,8 @@ def get_overdue(db: Session, owner_id: int) -> list[Todo]:
         Todo.owner_id == owner_id,
         Todo.due_date.isnot(None),
         Todo.due_date < now,
-        Todo.is_done == False
+        Todo.is_done == False,
+        Todo.deleted_at.is_(None)
     ).all()
 
 
@@ -130,5 +143,6 @@ def get_today(db: Session, owner_id: int) -> list[Todo]:
     return db.query(Todo).filter(
         Todo.owner_id == owner_id,
         Todo.due_date.between(start_of_day, end_of_day),
-        Todo.is_done == False
+        Todo.is_done == False,
+        Todo.deleted_at.is_(None)
     ).all()

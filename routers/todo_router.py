@@ -115,10 +115,7 @@ def update_todo(
         db=db,
         id=id,
         owner_id=current_user.id,
-        data={
-            "title": data.title,
-            "is_done": data.is_done,
-        }
+        data=data.model_dump()
     )
 
 

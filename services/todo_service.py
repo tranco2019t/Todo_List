@@ -92,7 +92,7 @@ def partial_update_todo(db: Session, id: int, owner_id: int, data: dict):
 
 
 def delete_todo(db: Session, id: int, owner_id: int) -> None:
-    """Xóa todo"""
+    """Soft delete todo"""
     get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
     todo_repo.delete(db, id, owner_id)
 
@@ -103,7 +103,7 @@ def complete_todo(db: Session, id: int, owner_id: int):
     POST /todos/{id}/complete
     """
     get_todo_by_id(db, id, owner_id)  # raise 404 nếu không có
-    return todo_repo.update(db, id, owner_id, {"is_done": True})
+    return todo_repo.update(db, id, {"is_done": True})
 
 
 def get_overdue_todos(db: Session, owner_id: int):

@@ -70,6 +70,13 @@ class Todo(Base):
         JSON,  # lưu danh sách tag dưới dạng JSON
         default=list  # mặc định là list rỗng
     )
+
+    # Soft delete
+    deleted_at = Column(
+        DateTime,
+        nullable=True,  # None = chưa xóa
+        default=None
+    )
 """
 
 ---

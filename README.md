@@ -1,293 +1,210 @@
-# Todo App API
+# Todo API
 
-Ứng dụng quản lý công việc (Todo) với FastAPI, hỗ trợ đa người dùng, deadline, tags và nhiều tính năng nâng cao.
+A comprehensive Todo application built with FastAPI, SQLAlchemy, and JWT authentication.
 
-## Tính năng
+## Features
 
-### ✅ Đã hoàn thành
-- **Cấp 1**: Cơ bản (CRUD todos)
-- **Cấp 2**: Database (SQLite + SQLAlchemy)
-- **Cấp 3**: REST API chuẩn
-- **Cấp 4**: Pagination + Search + Sort
-- **Cấp 5**: Authentication + User riêng biệt
-- **Cấp 6**: Nâng cao (due_date, tags, overdue, today)
-- **Cấp 7**: Testing + Documentation + Deploy
+- ✅ User registration and authentication (JWT)
+- ✅ CRUD operations for todos
+- ✅ Todo filtering and search
+- ✅ Due dates and tags
+- ✅ Overdue and today's todos
+- ✅ Soft delete
+- ✅ Comprehensive test suite (21 tests)
+- ✅ SQLite database
 
-### 🚧 Sắp tới
-- **Cấp 8**: Soft delete
+## Tech Stack
 
-## Cài đặt và chạy
+- **Backend**: FastAPI
+- **Database**: SQLAlchemy + SQLite
+- **Authentication**: JWT (PyJWT)
+- **Testing**: pytest + TestClient
+- **Password Hashing**: bcrypt
 
-### Yêu cầu
-- Python 3.8+
-- pip
+## Installation
 
-### 1. Clone repository
+1. Clone the repository:
 ```bash
 git clone <repository-url>
 cd todo-app
 ```
 
-### 2. Tạo virtual environment
+2. Create virtual environment:
 ```bash
 python -m venv venv
-# Windows
-venv\Scripts\activate
-# Linux/Mac
-source venv/bin/activate
+venv\Scripts\activate  # Windows
 ```
 
-### 3. Cài đặt dependencies
+3. Install dependencies:
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Chạy ứng dụng
+4. Copy environment file:
 ```bash
-# Development
-uvicorn main:app --reload
-
-# Production
-uvicorn main:app --host 0.0.0.0 --port 8000
+cp .env.example .env
 ```
 
-Ứng dụng sẽ chạy tại: http://127.0.0.1:8000
+5. Create database:
+```bash
+python -c "from models import user, todo; from core.database import engine, Base; Base.metadata.create_all(bind=engine)"
+```
 
-## API Documentation
+## Running the Application
+
+Start the development server:
+```bash
+uvicorn main:app --reload
+```
+
+The API will be available at: http://127.0.0.1:8000
+
+### API Documentation
+
+- **Swagger UI**: http://127.0.0.1:8000/docs
+- **ReDoc**: http://127.0.0.1:8000/redoc
+- **OpenAPI Schema**: http://127.0.0.1:8000/openapi.json
+
+## API Endpoints
 
 ### Authentication
-
-#### POST /api/v1/auth/register
-Đăng ký tài khoản mới.
-
-**Request Body:**
-```json
-{
-  "email": "user@example.com",
-  "password": "password123"
-}
-```
-
-**Response:**
-```json
-{
-  "id": 1,
-  "email": "user@example.com",
-  "is_active": true,
-  "created_at": "2026-03-21T12:00:00"
-}
-```
-
-#### POST /api/v1/auth/login
-Đăng nhập và nhận JWT token.
-
-**Request Body:**
-```json
-{
-  "username": "user@example.com",
-  "password": "password123"
-}
-```
-
-**Response:**
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIs...",
-  "token_type": "bearer"
-}
-```
-
-#### GET /api/v1/auth/me
-Lấy thông tin user hiện tại (cần authentication).
-
-**Headers:**
-```
-Authorization: Bearer <token>
-```
+- `POST /api/v1/auth/register` - Register new user
+- `POST /api/v1/auth/login` - Login user
+- `GET /api/v1/auth/me` - Get current user info
 
 ### Todos
-
-Tất cả endpoints todos đều yêu cầu authentication và chỉ trả về todos của user hiện tại.
-
-#### GET /api/v1/todos
-Lấy danh sách todos với phân trang, tìm kiếm, lọc.
-
-**Query Parameters:**
-- `q`: Tìm kiếm theo title
-- `is_done`: Lọc theo trạng thái (true/false)
-- `sort`: Sắp xếp (created_at, -created_at)
-- `limit`: Số items per page (default: 10)
-- `offset`: Bỏ qua số items (default: 0)
-
-**Response:**
-```json
-{
-  "items": [
-    {
-      "id": 1,
-      "title": "Học FastAPI",
-      "description": "Hoàn thành tutorial",
-      "is_done": false,
-      "due_date": "2026-03-25T10:00:00",
-      "tags": ["learning", "fastapi"],
-      "created_at": "2026-03-21T12:00:00",
-      "updated_at": "2026-03-21T12:00:00"
-    }
-  ],
-  "total": 1,
-  "limit": 10,
-  "offset": 0
-}
-```
-
-#### POST /api/v1/todos
-Tạo todo mới.
-
-**Request Body:**
-```json
-{
-  "title": "Học FastAPI",
-  "description": "Hoàn thành tutorial",
-  "is_done": false,
-  "due_date": "2026-03-25T10:00:00",
-  "tags": ["learning", "fastapi"]
-}
-```
-
-#### GET /api/v1/todos/{id}
-Lấy chi tiết một todo.
-
-#### PATCH /api/v1/todos/{id}
-Cập nhật một phần todo.
-
-**Request Body:**
-```json
-{
-  "title": "Updated title",
-  "is_done": true
-}
-```
-
-#### PUT /api/v1/todos/{id}
-Cập nhật toàn bộ todo.
-
-#### DELETE /api/v1/todos/{id}
-Xóa todo.
-
-#### POST /api/v1/todos/{id}/complete
-Đánh dấu todo hoàn thành.
-
-### Tính năng nâng cao
-
-#### GET /api/v1/todos/overdue
-Lấy danh sách todos quá hạn (due_date < now và is_done = false).
-
-#### GET /api/v1/todos/today
-Lấy danh sách todos cần làm hôm nay (due_date trong ngày hiện tại và is_done = false).
+- `GET /api/v1/todos` - List todos (with filtering/pagination)
+- `POST /api/v1/todos` - Create new todo
+- `GET /api/v1/todos/{id}` - Get todo by ID
+- `PUT /api/v1/todos/{id}` - Update todo (full update)
+- `PATCH /api/v1/todos/{id}` - Update todo (partial update)
+- `DELETE /api/v1/todos/{id}` - Delete todo (soft delete)
+- `GET /api/v1/todos/overdue` - Get overdue todos
+- `GET /api/v1/todos/today` - Get today's todos
 
 ## Testing
 
-### Chạy tất cả tests
+Run the test suite:
 ```bash
 pytest
 ```
 
-### Chạy tests với coverage
+Run with coverage:
 ```bash
 pytest --cov=.
 ```
 
-### Chạy tests cụ thể
+### Test Coverage
+
+The test suite includes:
+- **Authentication tests** (9 tests):
+  - User registration (success, duplicate email, validation)
+  - User login (success, wrong password, nonexistent user)
+  - Get current user (success, no token, invalid token)
+
+- **Todo tests** (12 tests):
+  - CRUD operations (create, read, update, delete)
+  - Validation (title length, required fields)
+  - Authorization (wrong user access)
+  - Filtering (done status, search, pagination)
+  - Special endpoints (overdue, today)
+
+**Total: 21 passing tests**
+
+## Usage Examples
+
+### Register User
 ```bash
-# Auth tests
-pytest tests/test_auth.py
-
-# Todo tests
-pytest tests/test_todos.py
-
-# Single test
-pytest tests/test_auth.py::test_register_success
+curl -X POST "http://127.0.0.1:8000/api/v1/auth/register" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "password123"
+  }'
 ```
 
-## Docker
-
-### Build và chạy với Docker
+### Login
 ```bash
-# Build image
-docker build -t todo-app .
-
-# Chạy container
-docker run -p 8000:8000 todo-app
+curl -X POST "http://127.0.0.1:8000/api/v1/auth/login" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "username=user@example.com&password=password123"
 ```
 
-### Docker Compose (với PostgreSQL)
+### Create Todo
 ```bash
-# Development
-docker-compose -f docker-compose.dev.yml up
-
-# Production
-docker-compose up
+curl -X POST "http://127.0.0.1:8000/api/v1/todos" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Learn FastAPI",
+    "description": "Complete the tutorial",
+    "due_date": "2026-03-25T10:00:00",
+    "tags": ["learning", "fastapi"]
+  }'
 ```
 
-## Cấu trúc dự án
+### List Todos
+```bash
+curl -X GET "http://127.0.0.1:8000/api/v1/todos" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+## Project Structure
 
 ```
 todo-app/
-├── alembic/              # Database migrations
-├── core/                 # Core configuration
-│   ├── config.py        # App settings
-│   └── database.py      # Database connection
-├── models/              # SQLAlchemy models
-│   └── todo.py
-│   └── user.py
-├── repositories/        # Data access layer
-│   ├── todo_repo.py
-│   └── user_repo.py
-├── routers/             # API routes
-│   ├── auth_router.py
-│   └── todo_router.py
-├── schemas/             # Pydantic schemas
-│   ├── auth.py
-│   └── todo.py
-├── services/            # Business logic
-│   ├── auth_service.py
-│   └── todo_service.py
-├── tests/               # Test files
-├── main.py              # FastAPI app
-├── requirements.txt     # Python dependencies
-├── Dockerfile           # Docker image
-├── docker-compose.yml   # Docker services
-└── README.md           # This file
+├── core/
+│   ├── __init__.py
+│   ├── config.py          # App configuration
+│   └── database.py        # Database setup
+├── models/
+│   ├── __init__.py
+│   ├── user.py            # User model
+│   └── todo.py            # Todo model
+├── schemas/
+│   ├── __init__.py
+│   ├── user.py            # User schemas
+│   └── todo.py            # Todo schemas
+├── repositories/
+│   ├── __init__.py
+│   ├── user_repo.py       # User data access
+│   └── todo_repo.py       # Todo data access
+├── services/
+│   ├── __init__.py
+│   ├── auth_service.py    # Authentication logic
+│   └── todo_service.py    # Todo business logic
+├── routers/
+│   ├── __init__.py
+│   ├── auth_router.py     # Auth endpoints
+│   └── todo_router.py     # Todo endpoints
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py        # Test configuration
+│   ├── test_auth.py       # Auth tests
+│   └── test_todos.py      # Todo tests
+├── main.py                # FastAPI app
+├── requirements.txt       # Dependencies
+├── pytest.ini            # Test configuration
+├── .env.example          # Environment variables
+└── README.md             # This file
 ```
 
-## Environment Variables
+## Development
 
-Tạo file `.env` trong thư mục gốc:
+### Database Migrations
 
-```env
-# Database
-DATABASE_URL=sqlite:///./todos.db
-
-# JWT
-SECRET_KEY=your-secret-key-here
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-
-# App
-APP_NAME=Todo App
-DEBUG=true
-VERSION=1.0.0
-API_PREFIX=/api/v1
+If you modify models, recreate the database:
+```bash
+python -c "from models import user, todo; from core.database import engine, Base; Base.metadata.drop_all(bind=engine); Base.metadata.create_all(bind=engine)"
 ```
 
-## Contributing
+### Code Quality
 
-1. Fork repository
-2. Tạo feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to branch (`git push origin feature/AmazingFeature`)
-5. Tạo Pull Request
+Run tests before committing:
+```bash
+pytest
+```
 
 ## License
 
-This project is licensed under the MIT License.
+MIT License
