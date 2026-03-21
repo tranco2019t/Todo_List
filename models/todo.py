@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, func
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, func, ForeignKey
+from sqlalchemy.orm import relationship
 from core.database import Base
 
 
@@ -49,12 +50,36 @@ class Todo(Base):
         server_default=func.now(), # tự động lưu thời điểm tạo
         onupdate=func.now()        # tự động cập nhật khi sửa
     )
-'''
+    # Thêm mới — gắn todo với user
+    owner_id = Column(
+        Integer,
+        ForeignKey("users.id"),  # khóa ngoại trỏ đến bảng users
+        nullable=False
+    )
+
+    # Relationship — lấy thông tin user từ todo
+    owner = relationship("User", backref="todos")
+"""
 
 ---
 
-## Giải thích nhanh
+## Giải thích
 ```
+owner_id = ForeignKey("users.id")
+→ Mỗi todo phải thuộc về 1 user
+→ owner_id = id của user tạo todo
+
+owner = relationship("User")
+→ Từ todo có thể lấy thông tin user
+→ todo.owner.email = email của user tạo todo
+
+Ví dụ:
+User id=1 tạo todo → todo.owner_id = 1
+User id=2 tạo todo → todo.owner_id = 2
+→ User 1 không thấy todo của User 2
+
+
+## Giải thích nhanh
 class Todo(Base)
       ^^^^  ^^^^
       tên   kế thừa Base từ database.py
@@ -93,4 +118,4 @@ todo-app/
 ├── schemas/
 ├── services/
 └── repositories/
-'''
+"""

@@ -56,13 +56,15 @@ def create(
     db: Session,
     title: str,
     description: str | None,
-    is_done: bool
+    is_done: bool,
+    owner_id: int, 
 ) -> Todo:
     """Tạo todo mới"""
     todo = Todo(
         title=title,
         description=description,
         is_done=is_done,
+        owner_id=owner_id,
     )
     db.add(todo)      # thêm vào session
     db.commit()       # lưu vào database

@@ -54,6 +54,7 @@ def create_todo(
     title: str,
     description: str | None,
     is_done: bool,
+    owner_id: int,   
 ):
     """Tạo todo mới"""
     return todo_repo.create(
@@ -61,6 +62,7 @@ def create_todo(
         title=title,
         description=description,
         is_done=is_done,
+        owner_id=owner_id,  # ← thêm dòng này
     )
 
 

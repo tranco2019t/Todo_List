@@ -15,7 +15,8 @@ from schemas.todo import (
     PaginatedResponse,
 )
 from services import todo_service
-
+from services.auth_service import get_current_user  # ← phải có dòng này
+from models.user import User                        # ← phải có dòng này
 
 router = APIRouter(
     prefix="/todos",
@@ -56,14 +57,15 @@ def list_todos(
 def create_todo(
     data: TodoCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),  # ← phải có dòng này
 ):
     return todo_service.create_todo(
         db=db,
         title=data.title,
-        description=data.description if hasattr(data, 'description') else None,
+        description=data.description,
         is_done=data.is_done,
+        owner_id=current_user.id,  # ← phải có dòng này
     )
-
 
 # ────────────────────────────────────
 # READ ONE

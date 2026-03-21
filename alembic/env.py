@@ -6,7 +6,8 @@ from sqlalchemy import pool
 from alembic import context
 
 from core.database import Base
-from models import todo      # import model để alembic nhận ra
+from models import todo    # import todo model
+from models import user    # thêm dòng này — import user model    # import model để alembic nhận ra
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
